@@ -34,3 +34,37 @@ def test_parse_fallback_on_bad_json():
     result = _parse_analysis("esto no es json")
     assert result["nombre"] == "No identificado"
     assert result["puntaje"] == 5
+
+def _pdf(pages, lines=50):
+    import io
+    from reportlab.pdfgen import canvas
+    buf = io.BytesIO()
+    c = canvas.Canvas(buf)
+    for p in range(pages):
+        for i in range(lines):
+            c.drawString(40, 800 - i * 15, f"p{p} l{i} experiencia en desarrollo de software con Python y SQL")
+        c.showPage()
+    c.save()
+    return buf.getvalue()
+
+def _full_text(pdf_bytes):
+    import io, pdfplumber
+    with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
+        return "\n".join(page.extract_text() or "" for page in pdf.pages)
+
+def test_extract_text_deja_de_leer_al_cubrir_el_limite(monkeypatch):
+    import analyzer
+    from pdfplumber.page import Page
+    data = _pdf(12)
+    esperado = _full_text(data)[:analyzer.MAX_CV_CHARS]
+    leidas = []
+    original = Page.extract_text
+    monkeypatch.setattr(Page, "extract_text", lambda self, **kw: (leidas.append(1), original(self, **kw))[1])
+    texto = analyzer.extract_text(data)
+    assert texto[:analyzer.MAX_CV_CHARS] == esperado
+    assert len(leidas) < 12
+
+def test_extract_text_cv_corto_se_lee_completo():
+    import analyzer
+    data = _pdf(2, lines=5)
+    assert analyzer.extract_text(data) == _full_text(data)

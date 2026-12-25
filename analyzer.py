@@ -3,6 +3,9 @@ import pdfplumber
 from google import genai
 from google.genai import types
 
+# Lo que se le manda a la IA; leer más PDF que esto es trabajo tirado
+MAX_CV_CHARS = 12000
+
 _client = None
 
 def _get_client():
@@ -51,9 +54,18 @@ def _parse_analysis(raw: str) -> dict:
         }
 
 def extract_text(pdf_bytes: bytes) -> str:
+    """Texto del PDF hasta cubrir MAX_CV_CHARS; las páginas que siguen no se leen."""
+    parts, total = [], 0
     try:
         with pdfplumber.open(io.BytesIO(pdf_bytes)) as pdf:
-            return "\n".join(page.extract_text() or "" for page in pdf.pages)
+            for page in pdf.pages:
+                text = page.extract_text() or ""
+                page.close()  # suelta lo que pdfplumber guarda de la página
+                parts.append(text)
+                total += len(text) + 1
+                if total > MAX_CV_CHARS:
+                    break
+        return "\n".join(parts)
     except Exception as e:
         raise ValueError(f"No se pudo leer el PDF: {e}") from e
 
@@ -61,7 +73,7 @@ def analyze_cv(pdf_bytes: bytes) -> dict:
     text = extract_text(pdf_bytes)
     if not text or len(text.strip()) < 30:
         raise ValueError("El PDF no contiene texto legible.")
-    prompt = PROMPT.replace("{CV_TEXT}", text[:12000])
+    prompt = PROMPT.replace("{CV_TEXT}", text[:MAX_CV_CHARS])
     if os.getenv("GEMINI_MOCK") == "1":
         return {
             "nombre": "Candidato Demo", "años_experiencia": 3,
