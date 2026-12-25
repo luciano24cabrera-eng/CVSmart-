@@ -68,8 +68,10 @@ class AgendarBody(BaseModel):
         return v
 
 # ── Candidatos ────────────────────────────────────────────────────────
+# `def`, no `async def`: leer el PDF, llamar a la IA y mandar el correo bloquean. Así FastAPI los corre
+# en su grupo de hilos y una postulación no detiene a todo el servidor.
 @app.post("/api/aplicar")
-async def aplicar(
+def aplicar(
     cv: UploadFile = File(...),
     email: str = Form(...),
     phone: str = Form(""),
@@ -80,7 +82,7 @@ async def aplicar(
     if cv.content_type != "application/pdf":
         raise HTTPException(400, "Solo se aceptan archivos PDF")
 
-    pdf_bytes = await cv.read()
+    pdf_bytes = cv.file.read()
 
     try:
         analysis = analyze_cv(pdf_bytes)
@@ -234,7 +236,7 @@ def panel_historial(_=Depends(require_auth)):
 
 # ── Generador de CV ───────────────────────────────────────────────────
 @app.post("/api/generar-cv")
-async def generar_cv(cv_data: dict = Body(...)):
+def generar_cv(cv_data: dict = Body(...)):
     try:
         improved = improve_cv_with_ai(cv_data)
         pdf_bytes = generate_cv_pdf(improved)

@@ -1,14 +1,18 @@
 import os, re, json, io, time
+import threading
 import pdfplumber
 from google import genai
 from google.genai import types
 
 _client = None
+_client_lock = threading.Lock()
 
 def _get_client():
     global _client
     if _client is None:
-        _client = genai.Client(api_key=os.getenv("GOOGLE_API_KEY"))
+        with _client_lock:
+            if _client is None:
+                _client = genai.Client(api_key=os.getenv("GOOGLE_API_KEY"))
     return _client
 
 PROMPT = """Eres un experto en recursos humanos. Analiza el siguiente CV.
